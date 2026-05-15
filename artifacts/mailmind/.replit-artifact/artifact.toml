@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "MailMind AI"
+version = "1.0.0"
+id = "artifacts/mailmind"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24622
+
+[services.development]
+run = "pnpm --filter @workspace/mailmind run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/mailmind", "run", "build" ]
+publicDir = "artifacts/mailmind/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24622"
+BASE_PATH = "/"

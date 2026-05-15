@@ -3,13 +3,22 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: MailMind AI API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: emails
+    description: Email operations
+  - name: analytics
+    description: Analytics and insights
+  - name: reports
+    description: Report generation
+  - name: ai
+    description: AI assistant
+
 paths:
   /healthz:
     get:
@@ -24,6 +33,261 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /emails:
+    get:
+      operationId: listEmails
+      tags: [emails]
+      summary: List emails
+      description: Returns paginated list of emails with optional filters
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: urgency
+          in: query
+          schema:
+            type: string
+        - name: sentiment
+          in: query
+          schema:
+            type: string
+        - name: department
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: List of emails
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailListResponse"
+
+    post:
+      operationId: createEmail
+      tags: [emails]
+      summary: Create a new email record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Email"
+
+  /emails/{id}:
+    get:
+      operationId: getEmail
+      tags: [emails]
+      summary: Get email by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Email details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Email"
+        "404":
+          description: Not found
+
+  /emails/{id}/process:
+    post:
+      operationId: processEmail
+      tags: [emails]
+      summary: Process email with AI
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Processed email
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Email"
+
+  /emails/batch-process:
+    post:
+      operationId: batchProcessEmails
+      tags: [emails]
+      summary: Batch process multiple emails with AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchProcessInput"
+      responses:
+        "200":
+          description: Batch process result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchProcessResult"
+
+  /analytics/summary:
+    get:
+      operationId: getAnalyticsSummary
+      tags: [analytics]
+      summary: Get KPI summary
+      description: Returns top-level KPI cards for the dashboard
+      responses:
+        "200":
+          description: Analytics summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsSummary"
+
+  /analytics/categories:
+    get:
+      operationId: getAnalyticsCategories
+      tags: [analytics]
+      summary: Email category breakdown
+      responses:
+        "200":
+          description: Category analytics
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CategoryStat"
+
+  /analytics/urgency-trends:
+    get:
+      operationId: getUrgencyTrends
+      tags: [analytics]
+      summary: Urgency trends over time
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+      responses:
+        "200":
+          description: Urgency trend data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UrgencyTrend"
+
+  /analytics/sentiment:
+    get:
+      operationId: getAnalyticsSentiment
+      tags: [analytics]
+      summary: Sentiment distribution
+      responses:
+        "200":
+          description: Sentiment stats
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SentimentStat"
+
+  /analytics/departments:
+    get:
+      operationId: getAnalyticsDepartments
+      tags: [analytics]
+      summary: Department insights
+      responses:
+        "200":
+          description: Department analytics
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DepartmentStat"
+
+  /reports:
+    get:
+      operationId: listReports
+      tags: [reports]
+      summary: List generated reports
+      responses:
+        "200":
+          description: List of reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Report"
+
+    post:
+      operationId: generateReport
+      tags: [reports]
+      summary: Generate a new report
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportInput"
+      responses:
+        "201":
+          description: Generated report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+
+  /ai/chat:
+    post:
+      operationId: aiChat
+      tags: [ai]
+      summary: Ask the AI assistant a question
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiChatInput"
+      responses:
+        "200":
+          description: AI response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatReply"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +298,209 @@ components:
       required:
         - status
 
+    Email:
+      type: object
+      required: [id, sender, senderEmail, subject, receivedAt, isProcessed]
+      properties:
+        id:
+          type: integer
+        sender:
+          type: string
+        senderEmail:
+          type: string
+        subject:
+          type: string
+        body:
+          type: ["string", "null"]
+        category:
+          type: ["string", "null"]
+        summary:
+          type: ["string", "null"]
+        urgency:
+          type: ["string", "null"]
+        sentiment:
+          type: ["string", "null"]
+        actionItems:
+          type: ["array", "null"]
+          items:
+            type: string
+        department:
+          type: ["string", "null"]
+        receivedAt:
+          type: string
+        isProcessed:
+          type: boolean
+
+    EmailInput:
+      type: object
+      required: [sender, senderEmail, subject, receivedAt]
+      properties:
+        sender:
+          type: string
+        senderEmail:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+        department:
+          type: string
+        receivedAt:
+          type: string
+
+    EmailListResponse:
+      type: object
+      required: [emails, total, page, limit]
+      properties:
+        emails:
+          type: array
+          items:
+            $ref: "#/components/schemas/Email"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+
+    BatchProcessInput:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+
+    BatchProcessResult:
+      type: object
+      required: [processed, failed]
+      properties:
+        processed:
+          type: integer
+        failed:
+          type: integer
+
+    AnalyticsSummary:
+      type: object
+      required: [totalEmails, processedEmails, unresolvedEscalations, urgentEmails, criticalEmails, avgDailyVolume]
+      properties:
+        totalEmails:
+          type: integer
+        processedEmails:
+          type: integer
+        unresolvedEscalations:
+          type: integer
+        urgentEmails:
+          type: integer
+        criticalEmails:
+          type: integer
+        avgDailyVolume:
+          type: number
+
+    CategoryStat:
+      type: object
+      required: [category, count]
+      properties:
+        category:
+          type: string
+        count:
+          type: integer
+
+    UrgencyTrend:
+      type: object
+      required: [date, critical, high, medium, low]
+      properties:
+        date:
+          type: string
+        critical:
+          type: integer
+        high:
+          type: integer
+        medium:
+          type: integer
+        low:
+          type: integer
+
+    SentimentStat:
+      type: object
+      required: [sentiment, count]
+      properties:
+        sentiment:
+          type: string
+        count:
+          type: integer
+
+    DepartmentStat:
+      type: object
+      required: [department, total, escalations, urgent]
+      properties:
+        department:
+          type: string
+        total:
+          type: integer
+        escalations:
+          type: integer
+        urgent:
+          type: integer
+        insight:
+          type: ["string", "null"]
+
+    Report:
+      type: object
+      required: [id, reportName, reportType, status, createdAt]
+      properties:
+        id:
+          type: integer
+        reportName:
+          type: string
+        reportType:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        downloadUrl:
+          type: ["string", "null"]
+
+    ReportInput:
+      type: object
+      required: [reportName, reportType]
+      properties:
+        reportName:
+          type: string
+        reportType:
+          type: string
+        dateFrom:
+          type: string
+        dateTo:
+          type: string
+        department:
+          type: string
+
+    AiChatInput:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+
+    ChatReply:
+      type: object
+      required: [reply]
+      properties:
+        reply:
+          type: string
+
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+        content:
+          type: string
