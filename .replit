@@ -1,4 +1,4 @@
-modules = ["nodejs-24"]
+modules = ["nodejs-24", "postgresql-16"]
 
 [deployment]
 router = "application"
@@ -30,3 +30,12 @@ externalPort = 80
 [[ports]]
 localPort = 24622
 externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+AZURE_CLIENT_ID = "7368c1c5-522a-4a48-9810-e3352c8170ca"
+AZURE_TENANT_ID = "1f4beacd-b7aa-49b2-aaa1-b8525cb257e0"
+
+[nix]
+channel = "stable-25_05"

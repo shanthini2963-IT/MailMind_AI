@@ -5,7 +5,7 @@ import {
   useBatchProcessEmails,
   getListEmailsQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -32,10 +32,30 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Search, Zap, Loader2, Bot, Info } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Search, Zap, Loader2, Bot, Info, RefreshCw, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import type { Email } from "@workspace/api-client-react/src/generated/api.schemas";
+
+async function syncOutlook(userEmail: string, limit: number) {
+  const res = await fetch("/api/outlook/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userEmail, limit }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Sync failed");
+  return data as { imported: number; skipped: number; total: number };
+}
 
 export default function EmailsPage() {
   const [search, setSearch] = useState("");
@@ -44,9 +64,24 @@ export default function EmailsPage() {
   const [sentiment, setSentiment] = useState<string>("all");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [selectedEmail, setSelectedEmail] = useState<Email | null>(null);
+  const [syncDialogOpen, setSyncDialogOpen] = useState(false);
+  const [syncEmail, setSyncEmail] = useState("");
+  const [syncLimit, setSyncLimit] = useState("50");
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
+
+  const syncMutation = useMutation({
+    mutationFn: () => syncOutlook(syncEmail.trim(), parseInt(syncLimit) || 50),
+    onSuccess: (result) => {
+      toast({ title: `Outlook sync complete: ${result.imported} new emails imported, ${result.skipped} already present` });
+      setSyncDialogOpen(false);
+      queryClient.invalidateQueries({ queryKey: getListEmailsQueryKey(queryParams) });
+    },
+    onError: (err: Error) => {
+      toast({ title: `Sync failed: ${err.message}`, variant: "destructive" });
+    },
+  });
 
   const queryParams = useMemo(() => ({
     search: search || undefined,
@@ -112,16 +147,26 @@ export default function EmailsPage() {
     <div className="space-y-6 flex flex-col h-full">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Email Insights</h1>
-        {selectedIds.size > 0 && (
-          <Button 
-            onClick={handleBatchProcess} 
-            disabled={batchProcessMutation.isPending}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setSyncDialogOpen(true)}
             className="gap-2"
           >
-            {batchProcessMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-            Batch Process ({selectedIds.size})
+            <Mail className="w-4 h-4" />
+            Sync from Outlook
           </Button>
-        )}
+          {selectedIds.size > 0 && (
+            <Button
+              onClick={handleBatchProcess}
+              disabled={batchProcessMutation.isPending}
+              className="gap-2"
+            >
+              {batchProcessMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+              Batch Process ({selectedIds.size})
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="flex items-center gap-4 bg-card/50 p-4 rounded-lg border border-border">
@@ -338,6 +383,64 @@ export default function EmailsPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      <Dialog open={syncDialogOpen} onOpenChange={setSyncDialogOpen}>
+        <DialogContent className="sm:max-w-md bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-primary" />
+              Sync from Outlook
+            </DialogTitle>
+            <DialogDescription>
+              Import your latest emails directly from your Microsoft Outlook inbox via Microsoft Graph API.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="sync-email">Your Outlook email address</Label>
+              <Input
+                id="sync-email"
+                type="email"
+                placeholder="you@yourcompany.com"
+                value={syncEmail}
+                onChange={(e) => setSyncEmail(e.target.value)}
+                className="bg-background"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="sync-limit">Number of emails to import (max 100)</Label>
+              <Input
+                id="sync-limit"
+                type="number"
+                min={1}
+                max={100}
+                value={syncLimit}
+                onChange={(e) => setSyncLimit(e.target.value)}
+                className="bg-background"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Already-imported emails are skipped automatically. After sync, select unprocessed emails and use Batch Process to run AI analysis.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSyncDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => syncMutation.mutate()}
+              disabled={syncMutation.isPending || !syncEmail.trim()}
+              className="gap-2"
+            >
+              {syncMutation.isPending ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Syncing...</>
+              ) : (
+                <><RefreshCw className="w-4 h-4" /> Sync Now</>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { z } from "zod/v4";
 
 export const emails = pgTable("emails", {
   id: serial("id").primaryKey(),
+  outlookId: text("outlook_id").unique(),
   sender: text("sender").notNull(),
   senderEmail: text("sender_email").notNull(),
   subject: text("subject").notNull(),
