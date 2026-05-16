@@ -162,6 +162,41 @@ router.post("/emails/:id/process", async (req, res) => {
   }
 });
 
+router.post("/emails/:id/draft-reply", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const [email] = await db.select().from(emails).where(eq(emails.id, id));
+    if (!email) return res.status(404).json({ error: "Email not found" });
+
+    const prompt = `You are a senior executive assistant at an enterprise company. Draft a professional, concise reply to the following email. The reply should:
+- Be appropriate for enterprise communications
+- Address any action items or questions raised
+- Be polished but not overly formal
+- Be 3-5 sentences unless the email requires more detail
+- Do NOT include subject line or any headers — only the body text of the reply
+
+Original email:
+Subject: ${email.subject}
+From: ${email.sender} <${email.senderEmail}>
+Body: ${email.body ?? "(no body)"}
+${email.summary ? `\nAI Summary: ${email.summary}` : ""}
+${email.actionItems?.length ? `\nAction Items Detected: ${email.actionItems.join(", ")}` : ""}
+
+Write only the reply body text:`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: { maxOutputTokens: 1024 },
+    });
+
+    res.json({ draft: response.text?.trim() ?? "" });
+  } catch (err) {
+    req.log.error({ err }, "Failed to generate draft reply");
+    res.status(500).json({ error: "Failed to generate draft reply" });
+  }
+});
+
 router.post("/emails/batch-process", async (req, res) => {
   try {
     const { ids } = req.body as { ids: number[] };

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, emails } from "@workspace/db";
-import { eq, count, sql, and, gte } from "drizzle-orm";
+import { eq, count, sql, and, gte, desc } from "drizzle-orm";
+import { ai } from "@workspace/integrations-gemini-ai";
 
 const router = Router();
 
@@ -142,6 +143,55 @@ router.get("/analytics/departments", async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Failed to get department analytics");
     res.status(500).json({ error: "Failed to get department analytics" });
+  }
+});
+
+router.get("/analytics/insights", async (req, res) => {
+  try {
+    const [summaryRows, recentEmails, categoryRows, sentimentRows] = await Promise.all([
+      db.select({ total: count(), processed: sql<number>`COUNT(*) FILTER (WHERE ${emails.isProcessed} = true)`, critical: sql<number>`COUNT(*) FILTER (WHERE ${emails.urgency} = 'Critical')`, escalations: sql<number>`COUNT(*) FILTER (WHERE ${emails.category} = 'Escalation')` }).from(emails),
+      db.select({ subject: emails.subject, sender: emails.sender, category: emails.category, urgency: emails.urgency, sentiment: emails.sentiment, summary: emails.summary }).from(emails).where(eq(emails.isProcessed, true)).orderBy(desc(emails.receivedAt)).limit(20),
+      db.select({ category: emails.category, count: count() }).from(emails).where(sql`${emails.category} IS NOT NULL`).groupBy(emails.category).orderBy(sql`count(*) desc`).limit(5),
+      db.select({ sentiment: emails.sentiment, count: count() }).from(emails).where(sql`${emails.sentiment} IS NOT NULL`).groupBy(emails.sentiment),
+    ]);
+
+    const stats = summaryRows[0];
+    const emailContext = recentEmails.map(e =>
+      `- [${e.urgency}/${e.category}] "${e.subject}" from ${e.sender}: ${e.summary ?? "no summary"}`
+    ).join("\n");
+
+    const catContext = categoryRows.map(c => `${c.category}: ${c.count}`).join(", ");
+    const sentContext = sentimentRows.map(s => `${s.sentiment}: ${s.count}`).join(", ");
+
+    const prompt = `You are an enterprise email intelligence analyst. Based on the following inbox data, generate exactly 4 executive-level insights. Respond with ONLY a JSON array, no markdown.
+
+Stats: ${stats.total} total emails, ${stats.processed} processed, ${stats.critical} critical, ${stats.escalations} escalations
+Categories: ${catContext}
+Sentiment: ${sentContext}
+Recent emails:
+${emailContext}
+
+Respond with this exact JSON (array of 4 objects):
+[
+  {"type": "trend", "title": "short title", "insight": "2-3 sentence executive insight", "severity": "info|warning|critical"},
+  {"type": "recurring_issues", "title": "short title", "insight": "2-3 sentence executive insight", "severity": "info|warning|critical"},
+  {"type": "department_activity", "title": "short title", "insight": "2-3 sentence executive insight", "severity": "info|warning|critical"},
+  {"type": "escalation_analysis", "title": "short title", "insight": "2-3 sentence executive insight", "severity": "info|warning|critical"}
+]`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: { maxOutputTokens: 2048 },
+    });
+
+    const text = (response.text ?? "").replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+    const insights = JSON.parse(text);
+
+    res.json(insights);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get AI insights");
+    res.status(500).json({ error: "Failed to generate insights" });
   }
 });
 

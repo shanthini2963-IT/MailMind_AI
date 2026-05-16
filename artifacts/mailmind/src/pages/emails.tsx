@@ -41,7 +41,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Search, Zap, Loader2, Bot, Info, RefreshCw, Mail } from "lucide-react";
+import { Search, Zap, Loader2, Bot, Info, RefreshCw, Mail, Sparkles, Copy, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import type { Email } from "@workspace/api-client-react/src/generated/api.schemas";
@@ -67,6 +67,9 @@ export default function EmailsPage() {
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
   const [syncEmail, setSyncEmail] = useState("");
   const [syncLimit, setSyncLimit] = useState("50");
+  const [draftReply, setDraftReply] = useState<string | null>(null);
+  const [isDraftLoading, setIsDraftLoading] = useState(false);
+  const [draftCopied, setDraftCopied] = useState(false);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -141,6 +144,32 @@ export default function EmailsPage() {
   const handleBatchProcess = () => {
     if (selectedIds.size === 0) return;
     batchProcessMutation.mutate({ data: { ids: Array.from(selectedIds) } });
+  };
+
+  const handleGenerateDraft = async (emailId: number) => {
+    setIsDraftLoading(true);
+    setDraftReply(null);
+    try {
+      const res = await fetch(`/api/emails/${emailId}/draft-reply`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setDraftReply(data.draft);
+    } catch {
+      toast({ title: "Failed to generate draft reply", variant: "destructive" });
+    } finally {
+      setIsDraftLoading(false);
+    }
+  };
+
+  const handleCopyDraft = () => {
+    if (draftReply) {
+      navigator.clipboard.writeText(draftReply);
+      setDraftCopied(true);
+      setTimeout(() => setDraftCopied(false), 2000);
+    }
   };
 
   return (
@@ -289,7 +318,7 @@ export default function EmailsPage() {
         </div>
       </div>
 
-      <Sheet open={!!selectedEmail} onOpenChange={(open) => !open && setSelectedEmail(null)}>
+      <Sheet open={!!selectedEmail} onOpenChange={(open) => { if (!open) { setSelectedEmail(null); setDraftReply(null); } }}>
         <SheetContent className="sm:max-w-xl overflow-y-auto bg-card border-l-border">
           {selectedEmail && (
             <>
@@ -371,7 +400,55 @@ export default function EmailsPage() {
                 </div>
               )}
 
-              <div className="mt-8 pt-6 border-t border-border">
+              {/* AI Draft Reply */}
+              <div className="mt-6 pt-6 border-t border-border">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-sm font-semibold flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-primary" /> AI Draft Reply
+                  </h4>
+                  {draftReply && (
+                    <button
+                      onClick={handleCopyDraft}
+                      className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+                    >
+                      {draftCopied ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                      {draftCopied ? "Copied" : "Copy"}
+                    </button>
+                  )}
+                </div>
+                {!draftReply ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full gap-2"
+                    onClick={() => handleGenerateDraft(selectedEmail.id)}
+                    disabled={isDraftLoading}
+                  >
+                    {isDraftLoading ? (
+                      <><Loader2 className="w-4 h-4 animate-spin" /> Generating draft...</>
+                    ) : (
+                      <><Sparkles className="w-4 h-4 text-primary" /> Generate AI Reply Draft</>
+                    )}
+                  </Button>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="bg-primary/5 border border-primary/20 p-4 rounded-md text-sm whitespace-pre-wrap leading-relaxed">
+                      {draftReply}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-muted-foreground gap-1"
+                      onClick={() => handleGenerateDraft(selectedEmail.id)}
+                      disabled={isDraftLoading}
+                    >
+                      <RefreshCw className="w-3 h-3" /> Regenerate
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-6 pt-6 border-t border-border">
                 <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
                   <Info className="w-4 h-4 text-muted-foreground" /> Original Body
                 </h4>
